@@ -1,0 +1,10 @@
+/.venv/
+/node_modules/
+/.workbench/
+/tmp/
+/release/
+/.ruff_cache/
+/.env
+/.env.*
+__pycache__/
+*.pyc
