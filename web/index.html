@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>小雨论文翻译</title>
+  <link rel="icon" href="/static/xiaoyu.png">
+  <link rel="stylesheet" href="/pdfjs/web/pdf_viewer.css">
+  <link rel="stylesheet" href="/static/styles.css">
+  <script type="importmap">{"imports":{"pdfjs-lib":"/pdfjs/build/pdf.mjs"}}</script>
+  <script type="module" src="/static/workbench.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand">
+      <img src="/static/xiaoyu.png" width="40" height="40" alt="">
+      <h1>小雨论文翻译</h1>
+    </div>
+    <nav class="main-nav" aria-label="工作台">
+      <button id="show-home" class="nav-button" type="button" aria-current="page">首页</button>
+      <button id="show-history" class="nav-button" type="button">翻译记录</button>
+      <button id="show-settings" class="button settings-entry" type="button" aria-haspopup="dialog">
+        <span class="settings-symbol" aria-hidden="true">⚙</span>翻译设置
+      </button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="home" class="home-view" aria-label="首页">
+      <form id="translation-form" class="home-content">
+        <input id="file" type="file" accept=".pdf,application/pdf" hidden>
+        <button id="dropzone" class="dropzone" type="button">
+          <span class="upload-symbol" aria-hidden="true"><span>↑</span></span>
+          <strong>拖入论文 PDF</strong>
+          <small>或点击选择文件</small>
+        </button>
+
+        <section id="status" class="status-card" aria-labelledby="progress-title" data-state="idle">
+          <div class="status-heading">
+            <h2 id="progress-title">翻译进度</h2>
+            <output id="progress-value" aria-hidden="true">0%</output>
+          </div>
+          <progress id="progress" max="100" value="0" aria-labelledby="progress-title"></progress>
+          <p id="selected-name" class="selected-name" hidden></p>
+          <div class="status-footer">
+            <p id="status-message" role="status" aria-live="polite">等待选择 PDF</p>
+            <button id="translate" class="button button-primary" type="submit" hidden>开始翻译</button>
+            <button id="view-result" class="button button-primary" type="button" hidden>查看译文</button>
+          </div>
+        </section>
+      </form>
+    </section>
+
+    <section id="history" class="history-view" aria-labelledby="history-title" hidden>
+      <div class="history-content">
+        <h2 id="history-title" tabindex="-1">翻译记录</h2>
+        <p id="history-message" class="history-message" role="status"></p>
+        <ul id="history-list" class="history-list"></ul>
+      </div>
+    </section>
+
+    <section id="reader" class="reading-area" aria-label="论文对照阅读" hidden>
+      <div class="reader-toolbar">
+        <p id="reader-filename" class="reader-filename"></p>
+        <div class="navigation" aria-label="页码">
+          <button id="previous" class="icon-button" type="button" title="上一页" aria-label="上一页" disabled>‹</button>
+          <output id="page-count" aria-label="当前页码">– / –</output>
+          <button id="next" class="icon-button" type="button" title="下一页" aria-label="下一页" disabled>›</button>
+        </div>
+        <select id="zoom" aria-label="页面缩放" title="页面缩放">
+          <option value="page-width">适合宽度</option>
+          <option value="0.75">75%</option>
+          <option value="1">100%</option>
+          <option value="1.25">125%</option>
+          <option value="1.5">150%</option>
+          <option value="2">200%</option>
+        </select>
+        <label class="sync-control"><input id="sync" type="checkbox" checked>同步滚动</label>
+        <a id="export" class="button button-primary export" aria-disabled="true" tabindex="-1">导出双语 PDF</a>
+      </div>
+
+      <div class="panes">
+        <section class="pane" aria-labelledby="original-title">
+          <div class="pane-heading"><h2 id="original-title">原文</h2><span>英文</span></div>
+          <div class="pane-body">
+            <div id="original-scroll" class="pdf-scroll" tabindex="0" aria-label="原文 PDF 页面">
+              <div class="pdfViewer"></div>
+            </div>
+            <div id="original-message" class="viewer-message" role="status" hidden></div>
+          </div>
+        </section>
+        <section class="pane" aria-labelledby="translated-title">
+          <div class="pane-heading"><h2 id="translated-title">译文</h2><span>简体中文</span></div>
+          <div class="pane-body">
+            <div id="translated-scroll" class="pdf-scroll" tabindex="0" aria-label="中文译文 PDF 页面">
+              <div class="pdfViewer"></div>
+            </div>
+            <div id="translated-message" class="viewer-message" role="status" hidden></div>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="settings" class="settings-dialog" aria-labelledby="settings-title">
+    <form id="settings-form">
+      <div class="dialog-heading">
+        <h2 id="settings-title">翻译设置</h2>
+        <button id="close-settings" class="icon-button" type="button" aria-label="关闭设置">×</button>
+      </div>
+      <div class="dialog-fields">
+        <div class="field">
+          <label for="mode">翻译方式</label>
+          <select id="mode" name="mode">
+            <option value="custom">使用自己的 API</option>
+            <option value="free">免费云端 · 免 Key</option>
+            <option value="offline">本地离线 · 免 API</option>
+          </select>
+          <p id="mode-note" class="field-note" aria-live="polite"></p>
+        </div>
+        <fieldset id="custom-fields" aria-label="模型接口">
+          <div class="field">
+            <label for="base-url">API 地址</label>
+            <input id="base-url" name="base_url" type="url" placeholder="https://api.openai.com/v1" maxlength="2048" spellcheck="false" required>
+          </div>
+          <div class="field">
+            <label for="api-key">API Key</label>
+            <div class="key-field">
+              <input id="api-key" name="api_key" type="password" placeholder="输入自己的密钥" autocomplete="off" spellcheck="false" aria-describedby="key-note">
+              <button id="show-key" type="button" aria-controls="api-key" aria-pressed="false">显示</button>
+            </div>
+            <p id="key-note" class="field-note">Key 仅在本次打开软件期间使用。</p>
+          </div>
+          <div class="field">
+            <label for="model">模型名</label>
+            <input id="model" name="model" type="text" placeholder="例如 gpt-4o-mini" maxlength="256" autocomplete="off" spellcheck="false" required>
+          </div>
+        </fieldset>
+        <label id="economy-option" class="economy-option"><input id="economy" type="checkbox" checked>跳过自动术语提取以节省 Token</label>
+        <p id="settings-error" class="settings-error" role="alert" hidden></p>
+      </div>
+      <div class="dialog-actions">
+        <button id="cancel-settings" class="button" type="button">取消</button>
+        <button id="save-settings" class="button button-primary" type="submit">保存设置</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

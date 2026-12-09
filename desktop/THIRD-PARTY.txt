@@ -1,0 +1,32 @@
+小雨论文翻译 1.1.0
+
+本工作台和打包脚本的源码保存在 source\xiaoyu-workbench-source.zip。程序也随包提供可读的 Python、HTML、CSS 和 JavaScript 文件。下列原版组件的版本与来源用于定位各自的许可证和源码。
+
+- PDFMathTranslate-next 2.10.2，AGPL-3.0。源码包为 source\pdf2zh_next-2.10.2.tar.gz。
+  https://github.com/PDFMathTranslate-next/PDFMathTranslate-next/releases/tag/v2.10.2
+- BabelDOC 0.7.1，AGPL-3.0。源码包为 source\babeldoc-0.7.1.tar.gz。
+  https://github.com/funstory-ai/BabelDOC/releases/tag/v0.7.1
+- PyMuPDF 1.28.2 与其 MuPDF 组件，原版 AGPL 发行。源码包为 source\pymupdf-1.28.2.tar.gz。
+  https://pypi.org/project/PyMuPDF/1.28.2/
+- BabelDOC 的字体与 CMap 文件遵循各自的上游许可证。
+  https://github.com/funstory-ai/BabelDOC-Assets
+- DocLayout-YOLO 版面模型与 ONNX 文件。
+  https://github.com/opendatalab/DocLayout-YOLO
+  https://huggingface.co/wybxc/DocLayout-YOLO-DocStructBench-onnx
+- PDF.js 6.5.438，Apache-2.0。许可证在 resources\workbench\node_modules\pdfjs-dist\LICENSE。
+  https://github.com/mozilla/pdf.js/releases
+- Electron 45.6.1。完整浏览器组件许可在 LICENSE 和 LICENSES.chromium.html。
+  https://github.com/electron/electron/releases/tag/v45.6.1
+- CPython 3.12。许可证在 resources\python\LICENSE.txt；其他 Python 依赖的许可和元数据在 Lib\site-packages 的对应 dist-info 目录。
+  https://github.com/python/cpython/tree/3.12
+  https://github.com/astral-sh/python-build-standalone
+- Microsoft Visual C++ 应用本地运行库 14.51。上游运行库包附带的许可在 resources\python\MSVC-Runtime-LICENSE.txt。
+  https://pypi.org/project/msvc-runtime/14.51.36231/
+- 本地翻译使用 Helsinki-NLP OPUS-MT 英译中模型的 int8 转换版，Apache-2.0。模型许可和版本清单在 resources\offline\model，CTranslate2 4.9.0 和 SentencePiece 0.2.3 的发行元数据位于 resources\offline\libs。
+  https://huggingface.co/Helsinki-NLP/opus-mt-en-zh
+  https://huggingface.co/Zoowr/opus-mt-en-zh-ct2-int8/tree/ab1bacf09e2b2666025328d0dbf109503df2cf95
+  https://github.com/OpenNMT/CTranslate2
+  https://github.com/google/sentencepiece
+
+内置示例截取 Sungho Ahn、Wonseok Song 和 Seungjae Min 的牵引电机论文第 2 页并提供中文译本。原文采用 Creative Commons Attribution License，版权所有为原作者。
+https://doi.org/10.1155/2023/8854778

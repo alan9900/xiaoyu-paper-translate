@@ -1,0 +1,8 @@
+{
+  "name": "xiaoyu-paper-translate",
+  "productName": "小雨论文翻译",
+  "version": "1.2.0",
+  "description": "English to Chinese PDF paper translation",
+  "main": "main.cjs",
+  "private": true
+}
