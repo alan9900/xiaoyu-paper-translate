@@ -6,9 +6,12 @@
 
 ## Windows 安装与更新
 
-- [Windows 发行页](https://github.com/alan9900/xiaoyu-paper-translate/releases)提供完整安装包和更新包。首次安装请选择带有 `Windows-x64-Setup.exe` 的完整包，已有安装可在关闭软件后使用适用版本的 `Update.exe`。安装程序未做数字签名，请核对发行页的 `SHA256SUMS.txt`。
-- **从 1.1.0、1.1.1 或 1.2.0 直接更新工作台**。关闭软件，下载并解压[本仓库 ZIP](https://github.com/alan9900/xiaoyu-paper-translate/archive/refs/heads/main.zip)，双击解压目录中的 `desktop/Update.cmd`。脚本复用已安装的运行环境和离线模型，不用另装 Python。成功后从原快捷方式启动，在左下角确认 v1.3.0。此方法更新工作台、应用资源和图标，主 EXE 内嵌图标、文件属性及系统安装记录版本仍沿用原版。旧文件备份保存在 `%LOCALAPPDATA%\XiaoyuPaperTranslate\backups`。
-- 若发行页最新完整安装包仍为 1.2.0，可先安装 [1.2.0 完整版](https://github.com/alan9900/xiaoyu-paper-translate/releases/download/v1.2.0/Xiaoyu-Paper-Translate-1.2.0-Windows-x64-Setup.exe)，再按上一条更新。只需选择一种更新方式。
+| 使用情况 | 下载 | 操作 |
+| --- | --- | --- |
+| 已安装 1.1.0、1.1.1 或 1.2.0 | [1.3.0 更新包 · 105.6 MiB](https://github.com/alan9900/xiaoyu-paper-translate/releases/download/v1.3.0/Xiaoyu-Paper-Translate-1.3.0-Update.exe) | 完全退出软件后运行。保留本机记录、翻译设置和离线模型。 |
+| 首次安装或其他版本 | [1.3.0 完整安装包 · 832.9 MiB](https://github.com/alan9900/xiaoyu-paper-translate/releases/download/v1.3.0/Xiaoyu-Paper-Translate-1.3.0-Windows-x64-Setup.exe) | 适用于 Windows x64，包含离线英译中模型。 |
+
+两个安装文件均未做数字签名。请在[发行页](https://github.com/alan9900/xiaoyu-paper-translate/releases/tag/v1.3.0)核对 [SHA-256 校验值](https://github.com/alan9900/xiaoyu-paper-translate/releases/download/v1.3.0/SHA256SUMS.txt)。更新后从原快捷方式打开，左下角应显示 v1.3.0。
 
 ## 使用工作台
 
@@ -77,6 +80,10 @@ uv run --locked --with playwright python -m tests.browser_smoke
 | 双栏 | 正文保持两栏，译文在各自栏内重排。单页中英对照导出约为 1,199.96 × 799.99 pt。 |
 
 以上结果来自既有单页样例。不同论文的公式、复杂表格和扫描件仍需逐页检查。
+
+## 从源码更新已安装的工作台
+
+也可在关闭软件后解压 [1.3.0 源码 ZIP](https://github.com/alan9900/xiaoyu-paper-translate/archive/refs/tags/v1.3.0.zip)，双击 `desktop/Update.cmd`。脚本复用已安装的 1.1.0、1.1.1 或 1.2.0 运行环境和离线模型，无需另装 Python。旧文件备份保存在 `%LOCALAPPDATA%\XiaoyuPaperTranslate\backups`。此方法更新工作台和应用资源，主 EXE 内嵌图标、文件属性及系统安装记录版本仍沿用原版。用上面的更新包即可同时更新程序外壳。
 
 ## 重新构建 Windows 安装包
 
