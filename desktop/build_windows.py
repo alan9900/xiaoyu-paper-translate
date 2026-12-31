@@ -9,11 +9,6 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from babeldoc.assets.assets import (
-    generate_all_assets_file_list,
-    get_cache_file_path,
-    verify_file,
-)
 from fetch_windows_inputs import (
     CRT,
     CRT_SHA256,
@@ -31,10 +26,12 @@ BUILD = DOWNLOADS.parent
 RELEASE = ROOT / "release"
 NAME = "小雨论文翻译"
 VERSION = json.loads((DESKTOP / "package.json").read_text(encoding="utf-8"))["version"]
-WORKBENCH_MODULES = ("app.py", "desktop_backend.py", "free_cloud.py", "offline_translation.py")
+WORKBENCH_MODULES = ("app.py", "desktop_backend.py", "free_cloud.py", "offline_translation.py", "translation_worker.py")
+UPDATE_FROM = {"1.1.0", "1.1.1", "1.2.0", VERSION}
 INCLUDE_SOURCE = (
     *WORKBENCH_MODULES, "pyproject.toml", "uv.lock", "package.json", "package-lock.json",
-    "README.md", "start.ps1", "web", "desktop", "samples", "output/pdf",
+    "README.md", "LICENSE", "start.ps1", "web", "desktop", "samples", "output/pdf", "tests", "docs",
+    ".github/workflows/release.yml",
 )
 ENGINE_SOURCES = ("pdf2zh_next-2.10.2.tar.gz", "babeldoc-0.7.1.tar.gz", "pymupdf-1.28.2.tar.gz")
 
@@ -72,6 +69,8 @@ def copy_python_runtime(destination):
 
 
 def copy_engine_assets(destination):
+    from babeldoc.assets.assets import generate_all_assets_file_list, get_cache_file_path, verify_file
+
     assets = generate_all_assets_file_list()
     for kind, files in assets.items():
         target = destination / kind
@@ -88,11 +87,20 @@ def copy_engine_assets(destination):
     (destination / "asset-version.txt").write_text(version, encoding="utf-8")
 
 
-def copy_workbench(destination):
+def copy_app(resources):
+    app_folder = resources / "app"
+    app_folder.mkdir(parents=True)
+    for filename in ("package.json", "main.cjs", "xiaoyu.ico"):
+        shutil.copy2(DESKTOP / filename, app_folder / filename)
+    destination = resources / "workbench"
     destination.mkdir()
     for filename in WORKBENCH_MODULES:
         shutil.copy2(ROOT / filename, destination / filename)
-    for directory in ("web", "samples", "output/pdf"):
+    shutil.copytree(ROOT / "web", destination / "web")
+
+
+def copy_workbench_assets(destination):
+    for directory in ("samples", "output/pdf"):
         shutil.copytree(ROOT / directory, destination / directory)
 
     viewer_source = ROOT / "node_modules" / "pdfjs-dist"
@@ -142,12 +150,8 @@ def prepare_stage(offline_assets=None):
     set_program_metadata(desktop_exe)
     resources = stage / "resources"
     (resources / "default_app.asar").unlink(missing_ok=True)
-    app_folder = resources / "app"
-    app_folder.mkdir()
-    for filename in ("package.json", "main.cjs", "xiaoyu.ico"):
-        shutil.copy2(DESKTOP / filename, app_folder / filename)
-
-    copy_workbench(resources / "workbench")
+    copy_app(resources)
+    copy_workbench_assets(resources / "workbench")
     if offline_assets is not None:
         shutil.copytree(offline_assets, resources / "offline", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     print("Copying the standalone Python runtime", flush=True)
@@ -170,24 +174,27 @@ def uninstall_manifest(stage, destination, overlay=None):
     destination.write_text("\n".join(lines) + "\n", encoding="utf-8-sig")
 
 
+def nsis_compiler():
+    compiler = BUILD / "nsis-3.12" / "makensis.exe"
+    if not compiler.is_file():
+        expand_zip(verified_file("nsis-3.12.zip", NSIS_SHA256), BUILD)
+    return compiler
+
+
 def build_installer(stage):
     if not stage.resolve().is_relative_to(BUILD.resolve()) or not (stage / f"{NAME}.exe").is_file():
         raise ValueError("The installer requires a staged Xiaoyu app under tmp/xiaoyu-build.")
-    nsis = BUILD / "nsis"
-    if not (nsis / "makensis.exe").is_file():
-        expand_zip(verified_file("nsis-3.12.zip", NSIS_SHA256), BUILD)
-        nsis = BUILD / "nsis-3.12"
     uninstall_file = stage.with_suffix(".nsh")
     uninstall_manifest(stage, uninstall_file)
     temporary_exe = stage.with_suffix(".exe")
     subprocess.run(
-        [nsis / "makensis.exe", "/V3", "/INPUTCHARSET", "UTF8", f"/DSTAGE={stage}", f"/DOUTPUT={temporary_exe}",
+        [nsis_compiler(), "/V3", "/INPUTCHARSET", "UTF8", f"/DSTAGE={stage}", f"/DOUTPUT={temporary_exe}",
          f"/DVERSION={VERSION}", f"/DAPP_ICON={DESKTOP / 'xiaoyu.ico'}", f"/DUNINSTALL_MANIFEST={uninstall_file}",
          DESKTOP / "installer.nsi"],
         check=True,
     )
     RELEASE.mkdir(exist_ok=True)
-    release_file = RELEASE / f"{NAME}-{VERSION}-Windows-x64-安装程序.exe"
+    release_file = RELEASE / f"Xiaoyu-Paper-Translate-{VERSION}-Windows-x64-Setup.exe"
     temporary_exe.replace(release_file)
     return release_file
 

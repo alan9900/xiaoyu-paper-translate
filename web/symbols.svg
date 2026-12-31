@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <symbol id="translate" viewBox="0 0 24 24"><path d="M2 5h13M8.5 2v3M12.5 5c-1.2 5-5.1 9.4-10 11M5 9c1.2 2.6 3.3 4.6 6 6M12 22l5-13 5 13M14 18h6"/></symbol>
+  <symbol id="history" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 2.3 8.2M3 4.5V10h5.5M12 7v5l3 2"/></symbol>
+  <symbol id="settings" viewBox="0 0 24 24"><path d="M10 2h4l.6 2.6 2.1 1.2 2.7-.7 2 3.5-1.9 2v2.8l1.9 2-2 3.5-2.7-.7-2.1 1.2L14 22h-4l-.6-2.6-2.1-1.2-2.7.7-2-3.5 1.9-2v-2.8l-1.9-2 2-3.5 2.7.7 2.1-1.2z"/><circle cx="12" cy="12" r="3.3"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M12 6c-3-2-7-2-10-1v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1v14"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+  <symbol id="right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="cloud" viewBox="0 0 24 24"><path d="M6 19a5 5 0 0 1-1-9.9A7 7 0 0 1 18.6 10 4.5 4.5 0 0 1 18 19Z"/></symbol>
+  <symbol id="monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4M8 21h8"/></symbol>
+  <symbol id="api" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5m-3-13-4 16"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+  <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M3 18V6a2 2 0 0 1 2-2h4l3 3h7a2 2 0 0 1 2 2v1M3 18a2 2 0 0 0 2 2h13a2 2 0 0 0 2-1.7l2-8.3H5Z"/></symbol>
+  <symbol id="document" viewBox="0 0 24 24"><path d="M14 2H6Q4 2 4 4v16q0 2 2 2h12q2 0 2-2V8Zm0 0v6h6M8 12h8m-8 4h5"/></symbol>
+  <symbol id="retry" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></symbol>
+  <symbol id="upload" viewBox="0 0 24 24"><path d="M12 16V3M7 8l5-5 5 5M4 16v3q0 2 2 2h12q2 0 2-2v-3"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="m12 2 8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5zM8.7 11.8l2.3 2.3 4.5-4.5"/></symbol>
+</svg>

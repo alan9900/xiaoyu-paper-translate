@@ -1,5 +1,5 @@
 const { app, BrowserWindow, dialog, Menu, screen, session, shell } = require("electron");
-const { spawn } = require("node:child_process");
+const { execFile, spawn } = require("node:child_process");
 const { randomBytes } = require("node:crypto");
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
@@ -16,6 +16,7 @@ const runtime = app.isPackaged ? path.join(process.resourcesPath, "python", "pyt
 const icon = path.join(workbench, "web", "xiaoyu.png");
 const sessionToken = randomBytes(32).toString("hex");
 const sessionHeader = "X-Xiaoyu-Session";
+const engineExited = "本地翻译服务已退出，请重新打开软件。";
 let window;
 let backend;
 let closing = false;
@@ -61,14 +62,14 @@ async function startBackend() {
   backend.stdin.on("error", () => {});
   const lines = readline.createInterface({ input: backend.stdout });
   const origin = await new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => reject(new Error("本地翻译服务启动超时。")), 30000);
+    const timeout = setTimeout(() => reject(new Error("本地翻译服务启动超时，请关闭后重试。")), 45000);
     backend.once("error", () => {
       clearTimeout(timeout);
       reject(new Error("无法打开内置翻译引擎。"));
     });
     backend.once("exit", () => {
       clearTimeout(timeout);
-      reject(new Error("本地翻译服务已退出。"));
+      reject(new Error(engineExited));
     });
     lines.on("line", (line) => {
       const match = /^XIAOYU_PORT=(\d+)$/.exec(line);
@@ -80,12 +81,14 @@ async function startBackend() {
   });
 
   for (let attempt = 0; attempt < 60; attempt += 1) {
+    if (backend.exitCode !== null || backend.signalCode !== null) throw new Error(engineExited);
     try {
-      const result = await fetch(`${origin}/`, {
+      const result = await fetch(`${origin}/api/capabilities`, {
+        redirect: "error",
         headers: { [sessionHeader]: sessionToken },
         signal: AbortSignal.timeout(500),
       });
-      if (result.ok) return origin;
+      if (result.ok && typeof (await result.json()).offlineAvailable === "boolean") return origin;
     } catch {
       // The socket is allocated before the Python application starts accepting requests.
     }
@@ -108,7 +111,7 @@ async function showWorkbench() {
   readerSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   readerSession.on("will-download", (_event, item) => {
     item.setSaveDialogOptions({
-      title: "保存双语 PDF",
+      title: "保存 PDF",
       buttonLabel: "保存",
       filters: [{ name: "PDF 文档", extensions: ["pdf"] }],
     });
@@ -120,12 +123,14 @@ async function showWorkbench() {
     icon,
     width: Math.min(1480, available.width),
     height: Math.min(960, available.height),
-    minWidth: Math.min(920, available.width),
-    minHeight: Math.min(620, available.height),
+    minWidth: Math.min(860, available.width),
+    minHeight: Math.min(580, available.height),
     backgroundColor: "#f6f9fe",
     show: false,
     webPreferences: { session: readerSession, sandbox: true, contextIsolation: true, nodeIntegration: false },
   });
+  // The updater looks for the product title even while a paper is open.
+  window.on("page-title-updated", (event) => event.preventDefault());
   window.webContents.setWindowOpenHandler(({ url }) => {
     openExternal(url);
     return { action: "deny" };
@@ -135,10 +140,12 @@ async function showWorkbench() {
     event.preventDefault();
     openExternal(url);
   });
-  window.once("ready-to-show", () => window.show());
+  window.once("ready-to-show", () => {
+    if (!closing && !window.isDestroyed()) window.show();
+  });
   backend.once("exit", () => {
     if (closing) return;
-    dialog.showErrorBox(NAME, "本地翻译服务已退出。请重新打开软件。");
+    dialog.showErrorBox(NAME, engineExited);
     app.quit();
   });
   await window.loadURL(origin);
@@ -155,24 +162,37 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
     return showWorkbench();
-  }).catch(() => {
-    dialog.showErrorBox(NAME, "无法启动本地翻译服务。请重新安装后再试。");
+  }).catch((error) => {
+    if (closing) return;
+    const message = /^(本地翻译服务|无法打开内置翻译引擎|无法连接本地翻译服务)/.test(error.message)
+      ? error.message : "无法打开工作台，请检查安装文件和本机可用空间。";
+    dialog.showErrorBox(NAME, message);
     app.quit();
   });
 }
 
 app.on("window-all-closed", () => app.quit());
 app.on("before-quit", (event) => {
-  if (closing || !backend || backend.exitCode !== null || backend.signalCode !== null) return;
+  if (!backend?.pid || backend.exitCode !== null || backend.signalCode !== null) return;
   event.preventDefault();
+  if (closing) return;
   closing = true;
-  backend.stdin.end();
   const timer = setTimeout(() => {
-    backend.kill();
-    app.exit(0);
-  }, 10000);
+    // A stuck native call can prevent graceful shutdown. Bound the fallback too.
+    const finish = () => {
+      if (backend.exitCode === null && backend.signalCode === null) backend.kill();
+      app.exit(0);
+    };
+    if (process.platform === "win32") {
+      execFile(path.join(process.env.SystemRoot, "System32", "taskkill.exe"),
+        ["/PID", String(backend.pid), "/T", "/F"], { windowsHide: true, timeout: 2500 }, finish);
+    } else {
+      finish();
+    }
+  }, 6000);
   backend.once("exit", () => {
     clearTimeout(timer);
     app.exit(0);
   });
+  backend.stdin.end();
 });

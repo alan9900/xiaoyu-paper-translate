@@ -1,4 +1,4 @@
-小雨论文翻译 1.1.0
+小雨论文翻译 1.3.0
 
 本工作台和打包脚本的源码保存在 source\xiaoyu-workbench-source.zip。程序也随包提供可读的 Python、HTML、CSS 和 JavaScript 文件。下列原版组件的版本与来源用于定位各自的许可证和源码。
 

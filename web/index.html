@@ -12,63 +12,98 @@
   <script type="module" src="/static/workbench.js"></script>
 </head>
 <body>
-  <header class="masthead">
-    <div class="brand">
-      <img src="/static/xiaoyu.png" width="40" height="40" alt="">
-      <h1>小雨论文翻译</h1>
+  <aside class="rail">
+    <div class="brand"><img src="/static/xiaoyu.png" width="41" height="41" alt="">
+      <div>小雨论文翻译<small>XIAOYU</small></div>
     </div>
-    <nav class="main-nav" aria-label="工作台">
-      <button id="show-home" class="nav-button" type="button" aria-current="page">首页</button>
-      <button id="show-history" class="nav-button" type="button">翻译记录</button>
-      <button id="show-settings" class="button settings-entry" type="button" aria-haspopup="dialog">
-        <span class="settings-symbol" aria-hidden="true">⚙</span>翻译设置
-      </button>
+    <nav aria-label="工作台">
+      <button id="show-home" aria-current="page"><svg><use href="/static/symbols.svg#translate"/></svg>论文翻译</button>
+      <button id="show-history"><svg><use href="/static/symbols.svg#history"/></svg>翻译记录<span id="task-count" hidden></span></button>
+      <button id="show-settings" aria-haspopup="dialog"><svg><use href="/static/symbols.svg#settings"/></svg>翻译设置</button>
     </nav>
-  </header>
+    <div class="scenery" aria-hidden="true"></div>
+    <footer>小雨论文翻译 <span>v1.3.0</span></footer>
+  </aside>
 
   <main>
-    <section id="home" class="home-view" aria-label="首页">
-      <form id="translation-form" class="home-content">
-        <input id="file" type="file" accept=".pdf,application/pdf" hidden>
-        <button id="dropzone" class="dropzone" type="button">
-          <span class="upload-symbol" aria-hidden="true"><span>↑</span></span>
-          <strong>拖入论文 PDF</strong>
-          <small>或点击选择文件</small>
+    <section id="home" class="content" aria-labelledby="title">
+      <header>
+        <h1 id="title">论文翻译</h1>
+        <div class="languages">英语<svg><use href="/static/symbols.svg#arrow"/></svg>简体中文</div>
+      </header>
+      <form id="translation-form" class="surface">
+        <input id="file" type="file" accept=".pdf,application/pdf" multiple hidden>
+        <button id="dropzone" type="button">
+          <span class="illustration" aria-hidden="true">
+            <span class="sheet english">A</span><span class="sheet chinese">文</span>
+            <i class="spark"></i><i class="spark small"></i><i class="spark tiny"></i>
+          </span>
+          <strong>拖入论文 PDF 到这里</strong>
+          <span class="hint">支持多篇论文按顺序翻译</span>
+          <span class="primary button"><svg><use href="/static/symbols.svg#folder"/></svg>选择文件</span>
         </button>
-
-        <section id="status" class="status-card" aria-labelledby="progress-title" data-state="idle">
-          <div class="status-heading">
-            <h2 id="progress-title">翻译进度</h2>
-            <output id="progress-value" aria-hidden="true">0%</output>
+        <section id="selection" hidden>
+          <div class="row"><h2>待提交 <span id="selection-count"></span></h2>
+            <button type="button" id="more-files" class="link"><svg><use href="/static/symbols.svg#plus"/></svg>添加论文</button>
           </div>
-          <progress id="progress" max="100" value="0" aria-labelledby="progress-title"></progress>
-          <p id="selected-name" class="selected-name" hidden></p>
-          <div class="status-footer">
-            <p id="status-message" role="status" aria-live="polite">等待选择 PDF</p>
-            <button id="translate" class="button button-primary" type="submit" hidden>开始翻译</button>
-            <button id="view-result" class="button button-primary" type="button" hidden>查看译文</button>
-          </div>
+          <ul id="selected-list"></ul>
         </section>
+        <div class="options">
+          <button id="configure" class="mode" type="button" aria-haspopup="dialog">
+            <svg><use id="mode-icon" href="/static/symbols.svg#api"/></svg><span id="mode-name">翻译方式</span>
+            <svg><use href="/static/symbols.svg#down"/></svg>
+          </button>
+          <label id="quick-option" class="toggle"><input type="checkbox" id="quick-terms">自动提取术语</label>
+          <button id="translate" class="primary button" type="submit" hidden>开始翻译<svg><use href="/static/symbols.svg#arrow"/></svg></button>
+        </div>
       </form>
+      <p id="privacy" class="note"></p>
+      <p id="submit-error" role="alert" class="alert" hidden></p>
+      <div class="row recent-heading">
+        <h2 id="recent-title">最近翻译</h2>
+        <button id="see-all" class="link">全部记录<svg><use href="/static/symbols.svg#right"/></svg></button>
+      </div>
+      <ul id="recent-list" class="surface entries"></ul>
+      <button id="sample" class="sample surface" hidden>
+        <span class="doc-icon"><svg><use href="/static/symbols.svg#book"/></svg></span>
+        <span><b>牵引电机论文</b><small>内置示例 · 第 2 页 · 中英对照</small></span>
+        <span class="link">阅读示例<svg><use href="/static/symbols.svg#right"/></svg></span>
+      </button>
+      <p id="recent-message" class="empty" role="status">正在读取翻译记录…</p>
     </section>
 
-    <section id="history" class="history-view" aria-labelledby="history-title" hidden>
-      <div class="history-content">
-        <h2 id="history-title" tabindex="-1">翻译记录</h2>
-        <p id="history-message" class="history-message" role="status"></p>
-        <ul id="history-list" class="history-list"></ul>
+    <section id="history" class="content" aria-labelledby="history-title" hidden>
+      <header>
+        <h1 id="history-title">翻译记录</h1>
+        <button id="refresh" class="link"><svg><use href="/static/symbols.svg#retry"/></svg>刷新</button>
+      </header>
+      <div class="filters">
+        <label class="search"><svg><use href="/static/symbols.svg#search"/></svg>
+          <input type="search" id="search" aria-label="搜索论文" placeholder="搜索论文文件名" autocomplete="off">
+        </label>
+        <select id="filter" aria-label="按状态筛选">
+          <option value="all">全部状态</option>
+          <option value="active">进行中</option>
+          <option value="done">已完成</option>
+          <option value="failed">失败或中断</option>
+          <option value="cancelled">已取消</option>
+        </select>
       </div>
+      <ul id="history-list" class="surface entries"></ul>
+      <p id="history-message" class="empty" role="status"></p>
     </section>
 
     <section id="reader" class="reading-area" aria-label="论文对照阅读" hidden>
       <div class="reader-toolbar">
-        <p id="reader-filename" class="reader-filename"></p>
+        <button class="icon-btn" id="reader-back" aria-label="返回" title="返回 (Esc)"><svg class="flip"><use href="/static/symbols.svg#arrow"/></svg></button>
+        <strong id="reader-filename"></strong>
         <div class="navigation" aria-label="页码">
-          <button id="previous" class="icon-button" type="button" title="上一页" aria-label="上一页" disabled>‹</button>
-          <output id="page-count" aria-label="当前页码">– / –</output>
-          <button id="next" class="icon-button" type="button" title="下一页" aria-label="下一页" disabled>›</button>
+          <button id="previous" class="icon-btn" title="上一页" aria-label="上一页" disabled><svg class="flip"><use href="/static/symbols.svg#right"/></svg></button>
+          <input id="page" inputmode="numeric" aria-label="跳转页码" value="–" disabled>
+          <span id="page-count">/ –</span>
+          <button id="next" class="icon-btn" title="下一页" aria-label="下一页" disabled><svg><use href="/static/symbols.svg#right"/></svg></button>
         </div>
-        <select id="zoom" aria-label="页面缩放" title="页面缩放">
+        <select id="zoom" aria-label="页面缩放">
           <option value="page-width">适合宽度</option>
           <option value="0.75">75%</option>
           <option value="1">100%</option>
@@ -76,13 +111,13 @@
           <option value="1.5">150%</option>
           <option value="2">200%</option>
         </select>
-        <label class="sync-control"><input id="sync" type="checkbox" checked>同步滚动</label>
-        <a id="export" class="button button-primary export" aria-disabled="true" tabindex="-1">导出双语 PDF</a>
+        <label class="toggle"><input id="sync" type="checkbox" checked>同步滚动</label>
+        <a id="mono" class="button" download><svg><use href="/static/symbols.svg#download"/></svg>中文 PDF</a>
+        <a id="export" class="button primary" download><svg><use href="/static/symbols.svg#download"/></svg>双语 PDF</a>
       </div>
-
       <div class="panes">
-        <section class="pane" aria-labelledby="original-title">
-          <div class="pane-heading"><h2 id="original-title">原文</h2><span>英文</span></div>
+        <section class="pane" aria-label="原文">
+          <h2>原文 <span>英语</span></h2>
           <div class="pane-body">
             <div id="original-scroll" class="pdf-scroll" tabindex="0" aria-label="原文 PDF 页面">
               <div class="pdfViewer"></div>
@@ -90,8 +125,8 @@
             <div id="original-message" class="viewer-message" role="status" hidden></div>
           </div>
         </section>
-        <section class="pane" aria-labelledby="translated-title">
-          <div class="pane-heading"><h2 id="translated-title">译文</h2><span>简体中文</span></div>
+        <section class="pane" aria-label="译文">
+          <h2>译文 <span>简体中文</span></h2>
           <div class="pane-body">
             <div id="translated-scroll" class="pdf-scroll" tabindex="0" aria-label="中文译文 PDF 页面">
               <div class="pdfViewer"></div>
@@ -102,49 +137,35 @@
       </div>
     </section>
   </main>
-
-  <dialog id="settings" class="settings-dialog" aria-labelledby="settings-title">
-    <form id="settings-form">
-      <div class="dialog-heading">
-        <h2 id="settings-title">翻译设置</h2>
-        <button id="close-settings" class="icon-button" type="button" aria-label="关闭设置">×</button>
+  <dialog id="settings" aria-labelledby="settings-title">
+    <form id="settings-form" autocomplete="off">
+      <div class="row"><h2 id="settings-title">翻译设置</h2>
+        <button id="close-settings" type="button" class="icon-btn" aria-label="关闭设置"><svg><use href="/static/symbols.svg#x"/></svg></button>
       </div>
-      <div class="dialog-fields">
-        <div class="field">
-          <label for="mode">翻译方式</label>
-          <select id="mode" name="mode">
-            <option value="custom">使用自己的 API</option>
-            <option value="free">免费云端 · 免 Key</option>
-            <option value="offline">本地离线 · 免 API</option>
-          </select>
-          <p id="mode-note" class="field-note" aria-live="polite"></p>
+      <fieldset class="modes" aria-label="翻译方式">
+        <label><input type="radio" name="mode" value="free"><svg><use href="/static/symbols.svg#cloud"/></svg>免费云端</label>
+        <label><input type="radio" name="mode" value="offline"><svg><use href="/static/symbols.svg#monitor"/></svg>本地离线</label>
+        <label><input type="radio" name="mode" value="custom"><svg><use href="/static/symbols.svg#api"/></svg>自定义 API</label>
+      </fieldset>
+      <p id="mode-note" class="note" aria-live="polite"></p>
+      <fieldset id="custom-fields" aria-label="模型接口">
+        <label>API 地址<input id="base-url" type="url" placeholder="https://api.openai.com/v1" maxlength="2048" spellcheck="false" required></label>
+        <label for="api-key">API Key</label>
+        <div class="key-field">
+          <input id="api-key" type="password" placeholder="仅本次使用，本机免鉴权服务可留空" autocomplete="off" spellcheck="false">
+          <button id="show-key" class="link" type="button" aria-pressed="false">显示</button>
         </div>
-        <fieldset id="custom-fields" aria-label="模型接口">
-          <div class="field">
-            <label for="base-url">API 地址</label>
-            <input id="base-url" name="base_url" type="url" placeholder="https://api.openai.com/v1" maxlength="2048" spellcheck="false" required>
-          </div>
-          <div class="field">
-            <label for="api-key">API Key</label>
-            <div class="key-field">
-              <input id="api-key" name="api_key" type="password" placeholder="输入自己的密钥" autocomplete="off" spellcheck="false" aria-describedby="key-note">
-              <button id="show-key" type="button" aria-controls="api-key" aria-pressed="false">显示</button>
-            </div>
-            <p id="key-note" class="field-note">Key 仅在本次打开软件期间使用。</p>
-          </div>
-          <div class="field">
-            <label for="model">模型名</label>
-            <input id="model" name="model" type="text" placeholder="例如 gpt-4o-mini" maxlength="256" autocomplete="off" spellcheck="false" required>
-          </div>
-        </fieldset>
-        <label id="economy-option" class="economy-option"><input id="economy" type="checkbox" checked>跳过自动术语提取以节省 Token</label>
-        <p id="settings-error" class="settings-error" role="alert" hidden></p>
-      </div>
-      <div class="dialog-actions">
+        <label>模型名<input id="model" type="text" placeholder="服务商提供的模型名称" maxlength="256" spellcheck="false" required></label>
+      </fieldset>
+      <label id="term-option" class="toggle"><input id="terms" type="checkbox">自动提取术语<span>会增加请求次数和用量</span></label>
+      <p id="settings-error" class="alert" hidden role="alert"></p>
+      <div class="actions">
         <button id="cancel-settings" class="button" type="button">取消</button>
-        <button id="save-settings" class="button button-primary" type="submit">保存设置</button>
+        <button id="save-settings" class="button primary" type="submit">保存设置</button>
       </div>
     </form>
   </dialog>
+  <div id="connection" role="alert" hidden></div>
+  <div id="toast" role="status" hidden></div>
 </body>
 </html>

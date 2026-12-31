@@ -6,13 +6,6 @@ import tomllib
 import urllib.request
 from pathlib import Path
 
-from babeldoc.assets.assets import (
-    generate_all_assets_file_list,
-    get_cache_file_path,
-    verify_file,
-)
-from babeldoc.assets.embedding_assets_metadata import CMAP_URL_BY_UPSTREAM
-
 ROOT = Path(__file__).resolve().parents[1]
 DOWNLOADS = ROOT / "tmp" / "xiaoyu-build" / "downloads"
 ELECTRON = "electron-v45.6.1-win32-x64.zip"
@@ -92,6 +85,9 @@ def fetch_sdist(item):
 
 
 def fetch_cmap(entry):
+    from babeldoc.assets.assets import get_cache_file_path, verify_file
+    from babeldoc.assets.embedding_assets_metadata import CMAP_URL_BY_UPSTREAM
+
     filename, checksum = entry["name"], entry["sha3_256"]
     destination = DOWNLOADS / "cmap" / filename
     if verify_file(get_cache_file_path(filename, "cmap"), checksum) or verify_file(destination, checksum):
@@ -103,15 +99,32 @@ def fetch_cmap(entry):
     destination.write_bytes(data)
 
 
+def fetch_nsis():
+    # SourceForge's redirector can be unavailable on hosted builders.
+    for host in ("downloads", "netix.dl", "phoenixnap.dl"):
+        try:
+            retrieve(f"https://{host}.sourceforge.net/project/nsis/NSIS%203/3.12/nsis-3.12.zip",
+                     DOWNLOADS / "nsis-3.12.zip", NSIS_SHA256)
+            return
+        except (OSError, ValueError):
+            if host == "phoenixnap.dl":
+                raise
+
+
+def fetch_rcedit():
+    retrieve("https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe",
+             DOWNLOADS / "rcedit-x64.exe", RCEDIT_SHA256)
+
+
 def main():
+    from babeldoc.assets.assets import generate_all_assets_file_list
+
     (DOWNLOADS / "cmap").mkdir(parents=True, exist_ok=True)
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
         pending = [
             pool.submit(retrieve, ELECTRON_URL, DOWNLOADS / ELECTRON, ELECTRON_SHA256, size=158652403),
-            pool.submit(retrieve, "https://downloads.sourceforge.net/project/nsis/NSIS%203/3.12/nsis-3.12.zip",
-                        DOWNLOADS / "nsis-3.12.zip", NSIS_SHA256),
-            pool.submit(retrieve, "https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe",
-                        DOWNLOADS / "rcedit-x64.exe", RCEDIT_SHA256),
+            pool.submit(fetch_nsis),
+            pool.submit(fetch_rcedit),
             pool.submit(retrieve, CRT_URL, DOWNLOADS / CRT, CRT_SHA256),
             *(pool.submit(fetch_sdist, item) for item in SDISTS.items()),
             *(pool.submit(fetch_cmap, entry) for entry in generate_all_assets_file_list()["cmap"]),

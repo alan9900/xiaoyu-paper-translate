@@ -11,6 +11,8 @@ from babeldoc.format.pdf.translation_config import (
 )
 from babeldoc.translator.translator import BaseTranslator
 
+from translation_worker import OfflineComponentsError, is_available
+
 MODEL_REVISION = "ab1bacf09e2b2666025328d0dbf109503df2cf95"
 PROTECTED = re.compile(r"(<\/?b\d+>|\{\s*v\d+\s*\}|\[\d+(?:[\s,–-]+\d+)*\])")
 ENGLISH = re.compile(r"[A-Za-z]{2,}")
@@ -41,14 +43,6 @@ LABELS = {
     "reference": "参考文献",
     "model": "模型",
 }
-
-
-class OfflineComponentsError(RuntimeError):
-    pass
-
-
-def is_available(root: Path) -> bool:
-    return (root / "model" / "model.bin").is_file() and (root / "libs" / "ctranslate2").is_dir()
 
 
 class OpusTranslator(BaseTranslator):

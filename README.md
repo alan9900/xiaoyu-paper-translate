@@ -1,23 +1,41 @@
-# 小雨论文翻译
+# 小雨论文翻译 · 1.3.0
 
-<img src="web/xiaoyu.png" alt="小雨论文翻译图标" width="80" height="80">
+把英文论文 PDF 翻译成简体中文，在同一个窗口对照原文阅读，也可以单独导出中文或左右对照的双语 PDF。
 
-本地英文论文翻译工作台。PDFMathTranslate-next 生成简体中文译文，PDF.js 分别显示原文和译文，并同步页码和滚动位置。双语 PDF 将每一页的原文放在左侧、译文放在右侧。
+![小雨论文翻译 1.3.0 主界面](docs/workbench.webp)
 
-## Windows 版
+## Windows 安装与更新
 
-- **首次安装**下载完整安装包，其中包含本地英译中模型。 [Windows x64 完整安装包](https://github.com/alan9900/xiaoyu-paper-translate/releases/download/v1.2.0/Xiaoyu-Paper-Translate-1.2.0-Windows-x64-Setup.exe)
-- **已有 1.1.0 或 1.1.1**先关闭软件，再运行更新包。 [1.2.0 更新包](https://github.com/alan9900/xiaoyu-paper-translate/releases/download/v1.2.0/Xiaoyu-Paper-Translate-1.2.0-Update.exe)
+- [Windows 发行页](https://github.com/alan9900/xiaoyu-paper-translate/releases)提供完整安装包和更新包。首次安装请选择带有 `Windows-x64-Setup.exe` 的完整包，已有安装可在关闭软件后使用适用版本的 `Update.exe`。安装程序未做数字签名，请核对发行页的 `SHA256SUMS.txt`。
+- **从 1.1.0、1.1.1 或 1.2.0 直接更新工作台**。关闭软件，下载并解压[本仓库 ZIP](https://github.com/alan9900/xiaoyu-paper-translate/archive/refs/heads/main.zip)，双击解压目录中的 `desktop/Update.cmd`。脚本复用已安装的运行环境和离线模型，不用另装 Python。成功后从原快捷方式启动，在左下角确认 v1.3.0。此方法更新工作台、应用资源和图标，主 EXE 内嵌图标、文件属性及系统安装记录版本仍沿用原版。旧文件备份保存在 `%LOCALAPPDATA%\XiaoyuPaperTranslate\backups`。
+- 若发行页最新完整安装包仍为 1.2.0，可先安装 [1.2.0 完整版](https://github.com/alan9900/xiaoyu-paper-translate/releases/download/v1.2.0/Xiaoyu-Paper-Translate-1.2.0-Windows-x64-Setup.exe)，再按上一条更新。只需选择一种更新方式。
 
-安装和更新会创建桌面快捷方式。安装文件未做数字签名，两个文件的 SHA-256 校验值可在发行页面下载。 [1.2.0 发行页面](https://github.com/alan9900/xiaoyu-paper-translate/releases/tag/v1.2.0)
+## 使用工作台
 
-从桌面或开始菜单打开软件。在首页拖入论文 PDF，开始翻译后可查看进度。完成后点“查看译文”，可以同步阅读原文和译文并导出双语 PDF。右上角“翻译设置”可选择自己的 OpenAI 兼容 API、免 Key 的免费云端或内置本地离线模型。“翻译记录”可重开本机保存的译文。旧版保存完整的结果可以读取，旧版文件名以“旧版翻译”显示。
+1. 在“翻译设置”中选择免费云端、本地离线或自定义 API。可以按需开启自动术语提取。开启后会增加请求次数和用量。
+2. 拖入一篇或多篇论文，确认翻译方式后点击“开始翻译”。多篇论文按提交顺序处理，翻译时可继续添加文件。
+3. 在首页或翻译记录中点“取消翻译”即可停止指定任务。下一篇自动开始。关闭软件会中断未完成任务，已保存的原文和完成的译文会保留。
+4. 在翻译记录中按文件名和状态查找论文。对失败、中断或取消的任务点“重新翻译”可取回本机原文。确认新的翻译方式后重新提交，翻译从头开始。
+5. 点“查看译文”打开左右对照阅读器。可输入页码回车跳转，用左右方向键翻页，按 Esc 返回。在同一次使用中重新打开同一篇论文会回到上次阅读位置。工具栏可分别下载中文 PDF 和双语 PDF。
 
-安装默认为当前 Windows 用户。翻译记录、设置和 BabelDOC 缓存位于 `%LOCALAPPDATA%\XiaoyuPaperTranslate`。翻译方式、API 地址和模型名会保存在本机。API Key 仅保留在本次打开软件期间的内存和翻译请求中。安装目录中的 `开源组件与源码.txt` 可查阅主要第三方组件和对应的源码归档。
+![内置样例的中英对照阅读界面](docs/reader.webp)
 
-PDF 解析、版面识别、公式保护和回排均在本机进行。免费云端将待译文字发给 PDFMathTranslate-next 的社区转发服务和硅基流动，使用受对方的额度和限流约束。1.1.1 并行获取服务配置并短时复用探测结果，正文和术语提取共享连接。本地离线用 CPU 运行内置的英译中模型，适合快速粗读，术语和对应公式仍可回查原文。自己的模型接口报告用量时，任务完成后会显示 Token 数。
+## 1.3.0 修复
 
-使用同一张样例和同一套计数口径，自动术语提取开启时共发出 24 次请求，关闭后为 15 次。用 `o200k_base` 估算的输入与输出合计从 16,199 Token 降到 9,526 Token。实际用量随 PDF、模型和供应商计数方式变化。
+| 现象 | 处理方式 |
+| --- | --- |
+| 云端不再返回进度，下一篇一直排队 | 每篇运行在独立进程。运行和排队中的任务都可取消。云端连续 180 秒、本地离线连续 900 秒无新进度时停止当前任务。重复进度不会重置计时。 |
+| 服务限流时长期等待 | 收到 429 时提示限流，不继续反复请求。网络传输错误与服务端 5xx 最多额外重试一次。 |
+| 首次运行一直显示 0% | 显示版面模型和字体的准备阶段及缺少字体的下载进度。已缓存的文件可复用。 |
+| 引擎异常退出、记录损坏或输出不完整 | 标出异常任务，检查输出页数和可见中文。坏记录不影响其他论文加载。 |
+| 刷新后失去取消入口、阅读器加载异常影响提交 | 从本机服务恢复活动队列。阅读器按需加载，预览失败仍可导出。 |
+| 修改 API 地址后可能沿用旧密钥 | 编辑服务地址即清空密钥输入。密钥不写入翻译记录或设置文件。 |
+
+## 数据与翻译方式
+
+安装版的翻译记录、设置和缓存位于 `%LOCALAPPDATA%\XiaoyuPaperTranslate`。设置会保存翻译方式、术语选项、接口地址和模型名。API Key 仅在本次会话及相应任务中使用。旧版完整翻译仍可打开，无文件名记录的旧任务显示为“旧版翻译”。
+
+PDF 解析、版面识别、公式保护和回排在本机进行。免费云端将待译文字发给 PDFMathTranslate-next 社区转发服务和硅基流动，受服务可用性和限流影响。自定义 API 将文字发送至所选的 OpenAI 兼容接口。离线模式使用内置 CPU 英译中模型，适合快速粗读。涉及未公开论文时，请根据保密要求选择翻译方式。程序不会自动将离线任务切换到云端。
 
 ## 开发工作台
 
@@ -33,7 +51,21 @@ PDF 解析、版面识别、公式保护和回排均在本机进行。免费云�
 
 启动脚本默认监听 `127.0.0.1:8767`。本机端口冲突时可用 `./start.ps1 -Port 8770`。BabelDOC 首次翻译时会下载版面模型和字体，之后使用其本地缓存。
 
-## 第 2 页实测
+## 回归测试
+
+使用 Python 3.12 和 Node.js 安装锁定依赖。后端测试在临时目录中启动真实子进程，模拟翻译返回和云端 HTTP 响应。浏览器测试默认使用 Playwright 的 Chromium，也可用环境变量 `CHROMIUM_PATH` 指定已有 Chromium。测试不需要 API Key。
+
+```powershell
+uv sync --locked --python 3.12
+npm ci --omit=optional --ignore-scripts --no-audit
+uv run --locked python -B -m unittest discover -s tests -v
+uv run --locked --with playwright playwright install chromium
+uv run --locked --with playwright python -m tests.browser_smoke
+```
+
+浏览器测试覆盖提交多篇、停在 42% 时继续提交、运行中与排队取消、刷新恢复、限流、检索、原文重试、两种下载、多页联动、跳页和阅读位置恢复。测试中的译文使用已附带的样例，不能代表在线服务可用性或翻译质量。
+
+## 内置对照样例
 
 样例来自 Ahn、Song 与 Min 的 *Multiobjective Optimization of a Traction Motor in Driving Cycles Using a Coupled Electromagnetic–Thermal 1D Simulation*，2023，截取第 2 页用于验收。原文与运行生成的中文译文、双语 PDF 分别位于 `samples/` 和 `output/pdf/`。公开样例使用 PDFMathTranslate-next 2.10.2、BabelDOC 0.7.1 和 SiliconFlow Free 翻译。 [原文及 CC BY 许可](https://doi.org/10.1155/2023/8854778)
 
@@ -44,7 +76,7 @@ PDF 解析、版面识别、公式保护和回排均在本机进行。免费云�
 | 公式 | 流程图菱形框里的主公式保留，部分行内下标的间距改变。 |
 | 双栏 | 正文保持两栏，译文在各自栏内重排。单页中英对照导出约为 1,199.96 × 799.99 pt。 |
 
-网页验证包括选择 PDF、同步滚动开关、双向滚动、缩放和下载。自定义 API 链路通过本机测试接口转发到同一免费翻译服务验证，浏览器端填写的地址、Key 和模型名均参与请求。整篇论文的翻译质量另需用更多页面验证。
+以上结果来自既有单页样例。不同论文的公式、复杂表格和扫描件仍需逐页检查。
 
 ## 重新构建 Windows 安装包
 
@@ -60,10 +92,10 @@ npm ci --omit=optional --ignore-scripts --no-audit
 
 完整安装包的离线资源目录需要 `model/` 和 `libs/`。`model/` 使用 `Zoowr/opus-mt-en-zh-ct2-int8` 固定版本 `ab1bacf09e2b2666025328d0dbf109503df2cf95` 及其清单，在 `libs/` 放入 Windows x64 CPython 3.12 的 `ctranslate2==4.9.0` 和 `sentencepiece==0.2.3`。
 
-可以从现有的 1.1.0 或 1.1.1 完整暂存目录构建更新包。
+可以从现有的 1.1.0、1.1.1 或 1.2.0 完整暂存目录构建更新包。
 
 ```powershell
-.\.venv\Scripts\python.exe .\desktop\build_update.py <1.1.x完整暂存目录>
+.\.venv\Scripts\python.exe .\desktop\build_update.py <完整暂存目录>
 ```
 
 ## 许可证

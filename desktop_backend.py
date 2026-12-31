@@ -1,4 +1,3 @@
-import importlib
 import multiprocessing
 import socket
 import sys
@@ -13,9 +12,6 @@ def main():
     windowless_python = Path(sys.executable).with_name("pythonw.exe")
     if windowless_python.is_file():
         multiprocessing.set_executable(str(windowless_python))
-    # Initialize the native translation libraries before the HTTP server starts worker threads.
-    importlib.import_module("numpy")
-    importlib.import_module("pdf2zh_next")
     server = uvicorn.Server(uvicorn.Config("app:app", access_log=False))
 
     def wait_for_desktop():

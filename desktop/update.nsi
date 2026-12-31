@@ -39,8 +39,9 @@ Function .onInit
   ReadRegStr $0 HKCU "${UNINSTALL_KEY}" "DisplayVersion"
   ${If} $0 != "1.1.0"
   ${AndIf} $0 != "1.1.1"
+  ${AndIf} $0 != "1.2.0"
   ${AndIf} $0 != "${VERSION}"
-    MessageBox MB_ICONSTOP "此更新适用于小雨论文翻译 1.1.0、1.1.1 或 ${VERSION}。其他版本请使用完整安装程序。" /SD IDOK
+    MessageBox MB_ICONSTOP "此更新适用于小雨论文翻译 1.1.0、1.1.1、1.2.0 或 ${VERSION}。其他版本请使用完整安装程序。" /SD IDOK
     Abort
   ${EndIf}
   FindWindow $0 "Chrome_WidgetWin_1" "${PRODUCT}"

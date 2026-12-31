@@ -1,19 +1,21 @@
 import asyncio
 import hmac
 import json
+import math
+import multiprocessing
 import os
 import re
 import shutil
-from contextlib import AsyncExitStack, aclosing, asynccontextmanager, suppress
+from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from time import monotonic
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-import pymupdf
 from fastapi import FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -21,11 +23,7 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from offline_translation import (
-    OfflineComponentsError,
-    is_available,
-    local_translation_config,
-)
+from translation_worker import error_message, is_available, kill_helpers, pdf_page_count, worker_main
 
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("XIAOYU_DATA_DIR", ROOT / ".workbench"))
@@ -41,11 +39,16 @@ SAMPLE_FILES = {
     "dual": SAMPLE_OUT / "traction-motor-page-2.en-zh.pdf",
 }
 SAMPLE_SOURCE = "https://doi.org/10.1155/2023/8854778"
-HAN_CHARACTERS = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]")
-ENGLISH_WORDS = re.compile(r"\b[A-Za-z]{3,}\b")
+CLOUD_IDLE_SECONDS = 180
+OFFLINE_IDLE_SECONDS = 900
+ACTIVE_STATES = {"queued", "running"}
+JOB_STATES = ACTIVE_STATES | {"error", "cancelled", "done", "interrupted"}
 JOB_ID = re.compile(r"[a-f0-9]{32}")
 TranslationMode = Literal["custom", "free", "offline"]
 STAGE_NAMES = {
+    "Check assets": "检查本机字体和版面模型",
+    "Download layout": "正在下载版面模型",
+    "Load engine": "加载翻译服务和版面模型",
     "Parse PDF and Create Intermediate Representation": "解析 PDF",
     "DetectScannedFile": "检查 PDF 文本层",
     "Parse Page Layout": "识别双栏与图表",
@@ -58,11 +61,8 @@ STAGE_NAMES = {
     "Add Fonts": "嵌入字体",
     "Generate drawing instructions": "生成页面内容",
     "Subset font": "压缩字体",
+    "Verify PDF": "检查译文完整性",
 }
-
-
-class NoChineseTranslationError(Exception):
-    pass
 
 
 class WorkbenchSettings(BaseModel):
@@ -98,6 +98,11 @@ class Job:
     message: str = "等待翻译"
     outputs: dict[str, Path] = field(default_factory=dict)
     usage: dict[str, int] | None = None
+    last_progress: float = 0
+
+    @property
+    def idle_limit(self):
+        return OFFLINE_IDLE_SECONDS if self.mode == "offline" else CLOUD_IDLE_SECONDS
 
     @property
     def original(self):
@@ -112,6 +117,8 @@ class Job:
             "createdAt": self.created_at.isoformat(),
             "state": self.state,
             "progress": self.progress,
+            "idleSeconds": int(monotonic() - self.last_progress) if self.state == "running" else 0,
+            "idleLimitSeconds": self.idle_limit,
             "message": self.message,
             "usage": self.usage,
             "pageCount": self.page_count,
@@ -134,14 +141,14 @@ class Job:
 
 def load_job(directory: Path) -> Job | None:
     source = directory / "source.pdf"
-    if not JOB_ID.fullmatch(directory.name) or directory.is_symlink() or not source.is_file():
+    if not JOB_ID.fullmatch(directory.name) or directory.is_symlink() or source.is_symlink() or not source.is_file():
         return None
     try:
         record = directory / "record.json"
         if not record.is_file():
             outputs = {kind: directory / f"source.no_watermark.zh-CN.{suffix}.pdf"
                        for kind, suffix in (("translated", "mono"), ("dual", "dual"))}
-            if not all(path.is_file() for path in outputs.values()):
+            if not all(path.is_file() and not path.is_symlink() for path in outputs.values()):
                 return None
             page_count = pdf_page_count(source)
             if any(pdf_page_count(path) != page_count for path in outputs.values()):
@@ -151,6 +158,16 @@ def load_job(directory: Path) -> Job | None:
                        state="done", progress=100, message="翻译已完成", outputs=outputs)
 
         data = json.loads(record.read_text(encoding="utf-8"))
+        if (
+            not isinstance(data, dict)
+            or not isinstance(data.get("filename"), str)
+            or not isinstance(data.get("message"), str)
+            or type(data.get("page_count")) is not int
+            or data["page_count"] < 1
+            or data.get("state") not in JOB_STATES
+            or data.get("mode") not in ("custom", "free", "offline", None)
+        ):
+            return None
         job = Job(directory.name, data["filename"], directory, data["page_count"], data["mode"],
                   datetime.fromisoformat(data["created_at"]).astimezone(UTC),
                   state=data["state"], message=data["message"], usage=data.get("usage"))
@@ -158,29 +175,29 @@ def load_job(directory: Path) -> Job | None:
             for kind in ("translated", "dual"):
                 name = data["outputs"][kind]
                 path = directory / name
-                if Path(name).name != name or path.suffix.lower() != ".pdf" or not path.is_file():
+                if not valid_output(directory, path):
                     return replace(job, state="error", message="本机找不到完整的译文文件", outputs={})
                 job.outputs[kind] = path
             job.progress = 100
-        elif job.state in {"queued", "running"}:
+        elif job.state in ACTIVE_STATES:
             job.state, job.message = "interrupted", "上次关闭时翻译尚未完成"
         return job
-    except (KeyError, OSError, TypeError, ValueError):
+    except (KeyError, OSError, OverflowError, TypeError, ValueError):
         return None
 
 
 jobs: dict[str, Job] = {}
-tasks: set[asyncio.Task] = set()
+tasks: dict[str, asyncio.Task] = {}
 
 
 @asynccontextmanager
 async def lifespan(app):
+    jobs.clear()
     app.state.translation_queue = asyncio.Lock()
-    yield
-    pending = list(tasks)
-    for task in pending:
-        task.cancel()
-    await asyncio.gather(*pending, return_exceptions=True)
+    try:
+        yield
+    finally:
+        await asyncio.gather(*(stop_job(jobs[job_id], "interrupted") for job_id in list(tasks)))
 
 
 app = FastAPI(title="小雨论文翻译", lifespan=lifespan)
@@ -194,28 +211,6 @@ async def require_desktop_session(request: Request, call_next):
     ):
         return JSONResponse({"detail": "请从小雨论文翻译窗口发起请求。"}, status_code=403)
     return await call_next(request)
-
-
-def pdf_page_count(path: Path) -> int:
-    try:
-        with pymupdf.open(path) as pdf:
-            if pdf.is_pdf and not pdf.needs_pass and pdf.page_count:
-                return pdf.page_count
-    except pymupdf.FileDataError:
-        pass
-    raise ValueError("PDF unavailable")
-
-
-def check_translation(source_path: Path, translated_path: Path):
-    with pymupdf.open(source_path) as source, pymupdf.open(translated_path) as translated:
-        english_words = 0
-        for original_page, translated_page in zip(source, translated, strict=True):
-            original_text = original_page.get_text()
-            english_words += len(ENGLISH_WORDS.findall(original_text))
-            if len(HAN_CHARACTERS.findall(translated_page.get_text())) > len(HAN_CHARACTERS.findall(original_text)):
-                return
-        if english_words >= 20:
-            raise NoChineseTranslationError
 
 
 def prepare_input(directory: Path, upload: UploadFile | None) -> int:
@@ -250,133 +245,132 @@ def normalize_base_url(value: str) -> str:
     return url
 
 
-def error_message(error: Exception, mode: str) -> str:
-    if isinstance(error, OfflineComponentsError):
-        return "离线翻译组件暂不可用，请安装包含本地模型的更新包。"
-    if isinstance(error, NoChineseTranslationError):
-        if mode == "custom":
-            return "模型未生成可见的中文译文，请检查 API Key、模型名和接口兼容性。"
-        return "未生成可见的中文译文，请确认原文包含可选中的英文文本。"
-    message = str(error).casefold()
-    if "scanned" in message:
-        return "引擎识别到扫描件。请先为 PDF 添加可选中文本层，再提交翻译。"
-    if mode == "offline":
-        return "本地模型未能生成完整译文。请检查 PDF、离线组件和可用内存后重试。"
-    if mode == "free":
-        if any(value in message for value in ("429", "rate limit", "quota")):
-            return "免费云端服务已限流或额度不足，请稍后重试。"
-        return "免费云端未能完成翻译，请检查 PDF 和网络，或稍后重试。"
-    if any(value in message for value in ("401", "invalid_api_key", "unauthorized")):
-        return "模型服务拒绝了 API Key，请检查密钥和 API 地址。"
-    if any(value in message for value in ("429", "rate limit", "quota")):
-        return "模型服务已限流或额度不足，请检查额度后重试。"
-    if any(value in message for value in ("403", "forbidden", "permission")):
-        return "模型服务拒绝了请求，请检查模型访问权限。"
-    if any(value in message for value in ("404", "model_not_found")):
-        return "模型或接口未找到，请检查模型名和 API 地址。"
-    if any(value in message for value in ("timeout", "connection", "connect error")):
-        return "连接超时或失败，请检查 API 地址和网络。"
-    return "翻译未生成完整结果。请检查 PDF、API 地址和模型名后重试。"
+def valid_output(directory: Path, path: Path) -> bool:
+    return (path.parent == directory and path.suffix.lower() == ".pdf"
+            and path.name.casefold() != "source.pdf" and path.is_file() and not path.is_symlink())
 
 
-def read_usage(event, config):
-    stats = event.get("token_usage", {}).values()
-    if config is not None:
-        from babeldoc.rust_translation_service import RustTranslatorService
-
-        translators = (config.translator, config.get_term_extraction_translator())
-        stats = []
-        for translator in {id(item): item for item in translators}.values():
-            total, prompt, completion, _ = RustTranslatorService(translator).usage_counters()
-            stats.append({"total": total, "prompt": prompt, "completion": completion})
-    stats = list(stats)
-    usage = {key: sum(int(item.get(key, 0) or 0) for item in stats) for key in ("total", "prompt", "completion")}
-    return usage if any(usage.values()) else None
-
-
-async def translate_pdf(input_pdf: Path, output_dir: Path, engine, on_progress, *, economy=True):
-    from pdf2zh_next.config.model import PDFSettings, SettingsModel, TranslationSettings
-    from pdf2zh_next.config.translate_engine_model import SiliconFlowFreeSettings
-    from pdf2zh_next.high_level import (
-        babeldoc_translate,
-        create_babeldoc_config,
-        do_translate_async_stream,
-    )
-
-    config = None
-    result = None
-    usage = None
-    async with AsyncExitStack() as stack:
-        if engine is None:
-            config = await run_in_threadpool(local_translation_config, OFFLINE_DIR, input_pdf, output_dir)
-        else:
-            settings = SettingsModel(
-                translation=TranslationSettings(
-                    lang_in="en", lang_out="zh-CN", output=str(output_dir), no_auto_extract_glossary=economy
-                ),
-                pdf=PDFSettings(watermark_output_mode="no_watermark"),
-                translate_engine_settings=engine,
-            )
-            if isinstance(engine, SiliconFlowFreeSettings):
-                from free_cloud import free_cloud_config
-
-                config = await run_in_threadpool(free_cloud_config, settings, input_pdf)
-                stack.push_async_callback(run_in_threadpool, config.translator.client.close)
-            elif DESKTOP_TOKEN:
-                # Run BabelDOC here so Windows process creation cannot stall the desktop reader.
-                settings.validate_settings()
-                config = await run_in_threadpool(create_babeldoc_config, settings, input_pdf)
-
-        stream = babeldoc_translate(config) if config is not None else do_translate_async_stream(settings, input_pdf)
-        events = await stack.enter_async_context(aclosing(stream))
-        async for event in events:
-            event_type = event.get("type")
-            if event_type == "finish":
-                result = event["translate_result"]
-                usage = read_usage(event, config)
-                break
-            if event_type == "error":
-                raise RuntimeError(event.get("error", "PDF translation failed"))
-            if event_type in {"progress_start", "progress_update", "progress_end"}:
-                on_progress(event)
-
-    if result:
-        mono = result.no_watermark_mono_pdf_path or result.mono_pdf_path
-        dual = result.no_watermark_dual_pdf_path or result.dual_pdf_path
-        if mono and dual:
-            return {"translated": Path(mono), "dual": Path(dual)}, usage
-    raise RuntimeError("Missing translated or bilingual PDF")
-
-
-async def run_job(job: Job, engine, economy: bool):
-    def update(event):
-        job.progress = max(job.progress, min(99, float(event.get("overall_progress", 0))))
-        stage = event.get("stage")
-        if job.mode == "offline" and stage == "Translate Paragraphs":
-            job.message = "在本机翻译正文"
-        elif job.mode == "free" and stage == "Translate Paragraphs":
-            job.message = "等待免费云端译文"
-        else:
-            job.message = STAGE_NAMES.get(stage, "正在处理 PDF")
-
-    async with app.state.translation_queue:
-        job.state = "running"
-        job.message = "正在启动翻译引擎"
+def reap_worker(process, directory, completed):
+    if completed:
+        process.join(timeout=0.4)
+    if process.is_alive():
         try:
-            outputs, usage = await translate_pdf(job.original, job.directory, engine, update, economy=economy)
-            for path in outputs.values():
-                if await run_in_threadpool(pdf_page_count, path) != job.page_count:
-                    raise RuntimeError("PDF page count mismatch")
-            await run_in_threadpool(check_translation, job.original, outputs["translated"])
-        except Exception as exc:  # noqa: BLE001 - Always put failed jobs in a terminal state.
-            result = replace(job, state="error", message=error_message(exc, job.mode))
-        else:
-            result = replace(job, state="done", progress=100, message="翻译已完成", outputs=outputs, usage=usage)
+            kill_helpers(process.pid)
+        finally:
+            with suppress(ProcessLookupError):
+                process.kill()
+    process.join(timeout=2)
+    if not process.is_alive():
+        process.close()
+        shutil.rmtree(directory / ".engine-temp", ignore_errors=True)
+
+
+def update_progress(job: Job, event, counts):
+    stage = event.get("stage")
+    progress = float(event.get("overall_progress") or 0)
+    current = float(event.get("stage_current") or 0)
+    if not math.isfinite(progress) or not math.isfinite(current):
+        return
+    progress = min(99, progress)
+    # Duplicate heartbeats and retries must not extend the idle deadline.
+    if stage not in counts or current > counts[stage] or progress > job.progress:
+        job.last_progress = monotonic()
+        counts[stage] = max(current, counts.get(stage, 0))
+        job.progress = max(job.progress, progress)
+    if stage == "Download fonts":
+        job.message = f"正在下载排版字体 {int(current)}/{event['stage_total']}"
+    elif job.mode == "offline" and stage == "Translate Paragraphs":
+        job.message = "在本机翻译正文"
+    elif job.mode == "free" and stage == "Translate Paragraphs":
+        job.message = "等待免费云端译文"
+    else:
+        job.message = STAGE_NAMES.get(stage, "正在处理 PDF")
+
+
+async def supervise(job: Job, request):
+    # A hung native library, DNS lookup or provider retry cannot hold the HTTP
+    # loop. spawn also keeps the key off command lines and out of job records.
+    context = multiprocessing.get_context("spawn")
+    reader, writer = context.Pipe(duplex=False)
+    process = context.Process(target=worker_main, args=(writer, request))
+    counts = {}
+    completed = False
+    with reader:
+        with writer:
+            process.start()
         try:
-            await run_in_threadpool(result.save)
-        except OSError:
-            result.message = f"{result.message} · 无法保存翻译记录"
-        jobs[job.id] = result
+            while True:
+                # Bound each batch so a busy worker cannot starve cancellation.
+                for _ in range(64):
+                    if not reader.poll():
+                        break
+                    event = reader.recv()
+                    if event["type"] == "finish":
+                        outputs = {key: Path(event["outputs"][key]) for key in ("translated", "dual")}
+                        if not all(valid_output(job.directory, path) for path in outputs.values()):
+                            raise ValueError("Missing PDF")
+                        completed = True
+                        return replace(job, state="done", progress=100, message="翻译已完成",
+                                       outputs=outputs, usage=event.get("usage"))
+                    if event["type"] == "error":
+                        return replace(job, state="error", message=event["message"])
+                    update_progress(job, event, counts)
+                if monotonic() - job.last_progress >= job.idle_limit:
+                    message = f"翻译超时，连续 {job.idle_limit} 秒没有新进度。已停止任务，可重试或切换翻译方式。"
+                    if job.message.startswith("正在下载"):
+                        message = "模型或字体下载超时。请检查网络后重试，已下载的资源会保留。"
+                    return replace(job, state="error", message=message)
+                if not process.is_alive() and not reader.poll():
+                    raise EOFError
+                await asyncio.sleep(0.05)
+        finally:
+            cleanup = asyncio.create_task(asyncio.to_thread(reap_worker, process, job.directory, completed))
+            try:
+                await asyncio.shield(cleanup)
+            except asyncio.CancelledError:
+                await cleanup
+                raise
+
+
+def stopped(job: Job, state: str):
+    message = "已取消翻译" if state == "cancelled" else "上次关闭时翻译尚未完成"
+    return replace(job, state=state, message=message)
+
+
+async def publish(result: Job):
+    jobs[result.id] = result
+    try:
+        await run_in_threadpool(result.save)
+    except OSError:
+        result.message = f"{result.message} · 无法保存翻译记录"
+
+
+async def run_job(job: Job, request):
+    try:
+        async with app.state.translation_queue:
+            job.last_progress = monotonic()
+            job.state = "running"
+            job.message = "正在启动翻译引擎"
+            result = await supervise(job, request)
+    except asyncio.CancelledError as exc:
+        result = stopped(job, "cancelled" if exc.args == ("cancelled",) else "interrupted")
+    except EOFError:
+        result = replace(job, state="error", message="翻译引擎意外退出，请重试或切换翻译方式。")
+    except Exception as exc:
+        result = replace(job, state="error", message=error_message(exc, job.mode))
+    await publish(result)
+
+
+async def stop_job(job: Job, state: str):
+    task = tasks.get(job.id)
+    if task:
+        if job.state in ACTIVE_STATES and not task.cancelling():
+            task.cancel(state)
+        # A second click or an HTTP disconnect must not interrupt cleanup.
+        await asyncio.shield(asyncio.gather(task, return_exceptions=True))
+    if jobs.get(job.id) is job and job.state in ACTIVE_STATES:
+        # If cancelled before its first instruction the task had no chance to save.
+        await publish(stopped(job, state))
 
 
 def file_response(path: Path, filename: str, download: bool = False):
@@ -448,12 +442,12 @@ def history():
 
 
 @app.get("/api/sample/{kind}")
-def sample_file(kind: str):
+def sample_file(kind: str, download: bool = False):
     path = SAMPLE_FILES.get(kind)
     if path is None:
         raise HTTPException(404, "未知的 PDF 文件类型。")
     filenames = {"original": "原文", "translated": "中文译文", "dual": "中英对照"}
-    return file_response(path, f"牵引电机论文-第2页-{filenames[kind]}.pdf", kind == "dual")
+    return file_response(path, f"牵引电机论文-第2页-{filenames[kind]}.pdf", download or kind == "dual")
 
 
 @app.post("/api/jobs", status_code=202)
@@ -472,10 +466,7 @@ async def add_job(
     if source not in {"upload", "sample"} or (source == "upload") != (pdf is not None):
         raise HTTPException(400, "请选择要翻译的 PDF。")
 
-    engine = None
     if mode == "custom":
-        from pdf2zh_next.config.translate_engine_model import OpenAICompatibleSettings
-
         base_url = normalize_base_url(base_url)
         model = model.strip()
         if not model:
@@ -485,19 +476,10 @@ async def add_job(
             if urlsplit(base_url).hostname not in {"127.0.0.1", "localhost", "::1"}:
                 raise HTTPException(400, "请输入 API Key。")
             api_key = "local"
-        engine = OpenAICompatibleSettings(
-            openai_compatible_base_url=base_url,
-            openai_compatible_api_key=api_key,
-            openai_compatible_model=model,
-            openai_compatible_send_temperature=False,
-            openai_compatible_send_reasoning_effort=False,
-        )
-    elif mode == "free":
-        from pdf2zh_next.config.translate_engine_model import SiliconFlowFreeSettings
-
-        engine = SiliconFlowFreeSettings()
-    elif not is_available(OFFLINE_DIR):
-        raise HTTPException(400, "请先安装包含本地模型的更新包。")
+        if len(base_url) > 2048 or len(model) > 256 or len(api_key) > 4096:
+            raise HTTPException(400, "API 地址、模型名或密钥过长。")
+    elif mode == "offline" and not is_available(OFFLINE_DIR):
+        raise HTTPException(400, "请先安装包含本地模型的完整安装包。")
 
     job_id = uuid4().hex
     directory = JOBS_DIR / job_id
@@ -512,9 +494,13 @@ async def add_job(
         raise HTTPException(500, "无法保存 PDF，请检查工作目录和磁盘空间。") from None
 
     jobs[job_id] = job
-    task = asyncio.create_task(run_job(job, engine, economy))
-    tasks.add(task)
-    task.add_done_callback(tasks.discard)
+    request = dict(input_pdf=job.original, output_dir=directory, page_count=page_count,
+                   mode=mode, economy=economy, offline_dir=OFFLINE_DIR)
+    if mode == "custom":
+        request.update(base_url=base_url, model=model, api_key=api_key)
+    task = asyncio.create_task(run_job(job, request))
+    tasks[job_id] = task
+    task.add_done_callback(lambda _: tasks.pop(job_id, None))
     return job.status()
 
 
@@ -529,15 +515,25 @@ def job_status(job_id: str):
     return get_job(job_id).status()
 
 
+@app.post("/api/jobs/{job_id}/cancel")
+async def cancel_job(job_id: str, x_workbench_request: Annotated[str | None, Header()] = None):
+    if x_workbench_request != "1":
+        raise HTTPException(400, "请从本地工作台取消翻译。")
+    job = get_job(job_id)
+    if job.state in ACTIVE_STATES:
+        await stop_job(job, "cancelled")
+    return get_job(job_id).status()
+
+
 @app.get("/api/jobs/{job_id}/{kind}")
-def job_file(job_id: str, kind: str):
+def job_file(job_id: str, kind: str, download: bool = False):
     job = get_job(job_id)
     if kind == "original":
-        return file_response(job.original, job.filename)
+        return file_response(job.original, job.filename, download)
     if kind not in job.outputs:
         raise HTTPException(404, "翻译结果暂不可用。")
     suffix = "中英对照" if kind == "dual" else "中文译文"
-    return file_response(job.outputs[kind], f"{Path(job.filename).stem}-{suffix}.pdf", kind == "dual")
+    return file_response(job.outputs[kind], f"{Path(job.filename).stem}-{suffix}.pdf", download or kind == "dual")
 
 
 @app.get("/")
@@ -546,4 +542,4 @@ def index():
 
 
 app.mount("/static", StaticFiles(directory=ROOT / "web"), name="static")
-app.mount("/pdfjs", StaticFiles(directory=ROOT / "node_modules" / "pdfjs-dist"), name="pdfjs")
+app.mount("/pdfjs", StaticFiles(directory=ROOT / "node_modules" / "pdfjs-dist", check_dir=False), name="pdfjs")
